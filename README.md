@@ -16,4 +16,4 @@ Zero dependencies (Node 18+). Data lives in `DATA_DIR/db.json`, uploaded picture
 | `SHIPVOLTA_API_KEY` | custom domains for Pro pages |
 
 ## Tests
-`node tools/api-test.js` (62 checks, fake Stripe and Linktree) and `python3 tools/ui-test.py` (Playwright, 37 checks).
+`node tools/api-test.js` (70 checks, fake Stripe and Linktree) and `python3 tools/ui-test.py` (Playwright, 37 checks).

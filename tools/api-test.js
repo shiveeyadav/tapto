@@ -34,6 +34,17 @@ async function call(p, method = 'GET', body, tok, h = {}) { const r = await fetc
   r = await call('/api/page', 'PUT', { name: 'Sam <b>Rivera</b>', bio: 'Chef', blocks, socials: [{ k: 'instagram', v: '@samr' }, { k: 'nope', v: 'x' }], theme: { id: 'neon', bg: { c1: 'red;}' }, btn: { style: 'glass' } }, sensitive: false, currency: 'eur', branding: false }, T);
   const pg = r.j.page; ok(pg.blocks[0].url === 'https://shop.example.com/book' && pg.blocks[1].url === '' && pg.blocks[2].amounts.join() === '2,5' && pg.blocks[6].t === 'link', 'cleaned blocks');
   ok(pg.socials.length === 1 && pg.theme.id === 'neon' && !pg.theme.bg.c1 && pg.theme.btn.style === 'glass' && pg.currency === 'eur', 'cleaned theme');
+  // locked link, map, faq, gallery, meta guard
+  r = await call('/api/page', 'PUT', { blocks: [...pg.blocks, { id: 'lock1', t: 'link', title: 'VIP', url: 'https://vip.example.com', lock: 'code', code: 'Secret9' }, { id: 'age1', t: 'link', title: 'After dark', url: 'https://x.example.com', lock: 'age' }, { id: 'map1', t: 'map', addr: 'Shibuya, Tokyo' }, { id: 'faq1', t: 'faq', items: [{ q: 'Ship?', a: 'Yes' }] }, { id: 'gal1', t: 'gallery', imgs: ['https://img.example.com/a.jpg', 'javascript:x'] }] }, T);
+  ok(r.j.page.blocks.find(b => b.id === 'gal1').imgs.length === 1, 'gallery cleaned');
+  r = await call('/sam.cooks'); ok(!r.j.text.includes('Secret9') && r.j.text.includes('data-lock="code"') && r.j.text.includes('maps.google.com/maps?q=Shibuya') && r.j.text.includes('<summary>Ship?</summary>'), 'lock hidden, map, faq');
+  r = await call('/go/sam.cooks/lock1'); ok(r.h.get('location') === '/sam.cooks', 'locked link needs code');
+  r = await call('/api/unlock/sam.cooks/lock1', 'POST', { code: 'nope' }); ok(r.s === 400, 'wrong code');
+  r = await call('/api/unlock/sam.cooks/lock1', 'POST', { code: 'secret9' }); ok(r.s === 200 && /\?k=/.test(r.j.url), 'right code');
+  r = await call(r.j.url); ok(r.h.get('location') === 'https://vip.example.com', 'unlocked redirect');
+  r = await call('/api/meta', 'POST', { url: 'http://localhost:4310/' }, T); ok(r.s === 400, 'meta refuses local');
+  r = await call('/api/meta', 'POST', { url: 'http://127.0.0.1/' }, T); ok(r.s === 400, 'meta refuses ip');
+  r = await call('/api/page', 'PUT', { blocks: pg.blocks }, T);
   // public page
   r = await call('/sam.cooks'); const html = r.j.text; ok(r.s === 200 && html.includes('Sam &lt;b&gt;Rivera&lt;/b&gt;') && !html.includes('<b>Rivera'), 'escaped name');
   ok(html.includes('Cookbook'), 'free plan: scheduling is Pro, so the link shows');
@@ -47,7 +58,7 @@ async function call(p, method = 'GET', body, tok, h = {}) { const r = await fetc
   r = await call('/go/sam.cooks/lnk1'); ok(r.s === 302 && r.h.get('location') === 'https://shop.example.com/book', 'click redirect');
   r = await call('/go/sam.cooks/lnk2'); ok(r.s === 302 && r.h.get('location') === '/sam.cooks', 'bad link goes home');
   await new Promise(r => setTimeout(r, 50));
-  r = await call('/api/stats?days=7', 'GET', null, T); ok(r.j.total.v === 2 && r.j.total.c === 1 && r.j.blocks.lnk1 === 1 && r.j.refs.some(x => x[0] === 'instagram.com') && r.j.countries.some(x => x[0] === 'GB') && r.j.devices.mobile === 2 && r.j.locked, 'stats ' + JSON.stringify(r.j.total));
+  r = await call('/api/stats?days=7', 'GET', null, T); ok(r.j.total.v === 2 && r.j.total.c === 2 && r.j.blocks.lnk1 === 1 && r.j.refs.some(x => x[0] === 'instagram.com') && r.j.countries.some(x => x[0] === 'GB') && r.j.devices.mobile === 2 && r.j.locked, 'stats ' + JSON.stringify(r.j.total));
   r = await call('/api/stats?days=365', 'GET', null, T); ok(r.j.days.length === 28, 'free capped at 28 days');
   // subscribe
   r = await call('/api/sub/sam.cooks', 'POST', { email: 'fan@ex.com', b: 'sub1' }); ok(r.s === 200, 'sub'); await call('/api/sub/sam.cooks', 'POST', { email: 'FAN@ex.com' }); r = await call('/api/sub/sam.cooks', 'POST', { email: 'bad' }); ok(r.s === 400, 'bad sub email');

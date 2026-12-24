@@ -56,7 +56,7 @@ async function refreshPlan(u) { if (!STRIPE || !u.sub || (u.checkedAt || 0) > Da
   try { const s = await stripe('subscriptions/' + encodeURIComponent(u.sub)); if (['active', 'trialing'].includes(s.status)) u.planUntil = periodEnd(s) + 6 * 36e5; else if (['canceled', 'unpaid', 'incomplete_expired'].includes(s.status)) u.planUntil = 0; save(); } catch (_) {} }
 
 // ---------- page data ----------
-const TYPES = ['link', 'head', 'text', 'image', 'embed', 'sub', 'tip', 'prod', 'book', 'form', 'count', 'div'];
+const TYPES = ['link', 'head', 'text', 'image', 'embed', 'sub', 'tip', 'prod', 'book', 'form', 'count', 'div', 'map', 'faq', 'gallery'];
 const imgOk = u => { u = String(u || ''); return /^\/u\/[\w-]+$/.test(u) || /^https:\/\/[^\s"'<>()]+$/.test(u) ? u.slice(0, 600) : ''; };
 const col = c => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? String(c) : undefined;
 function cleanBlock(b) {
@@ -65,6 +65,10 @@ function cleanBlock(b) {
   if (['link', 'image', 'embed', 'book', 'form'].includes(t)) o.url = R.safeUrl(clean(b.url, 1000));
   if (['sub', 'tip', 'prod', 'book', 'form'].includes(t)) { o.desc = clean(b.desc, 300); if (b.cta) o.cta = clean(b.cta, 30); }
   if (t === 'link') { o.thumb = imgOk(b.thumb); o.layout = b.layout === 'feature' ? 'feature' : 'classic'; o.anim = ['shake', 'pulse', 'glow'].includes(b.anim) ? b.anim : ''; o.from = +b.from > 0 ? +b.from : 0; o.to = +b.to > 0 ? +b.to : 0; }
+  if (t === 'link') { o.lock = ['code', 'age'].includes(b.lock) ? b.lock : ''; if (o.lock === 'code') o.code = clean(b.code, 40); }
+  if (t === 'map') { o.addr = clean(b.addr, 200); if (b.cta) o.cta = clean(b.cta, 30); }
+  if (t === 'faq') o.items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map(x => ({ q: clean(x && x.q, 200), a: cleanML(x && x.a, 800) })).filter(x => x.q || x.a);
+  if (t === 'gallery') o.imgs = (Array.isArray(b.imgs) ? b.imgs : []).map(imgOk).filter(Boolean).slice(0, 12);
   if (t === 'text') o.body = cleanML(b.body, 1200);
   if (t === 'image') { o.img = imgOk(b.img); o.alt = clean(b.alt, 200); }
   if (t === 'tip') o.amounts = (Array.isArray(b.amounts) ? b.amounts : [3, 5, 10]).map(Number).filter(n => n >= 1 && n <= 1000).slice(0, 4).map(n => Math.round(n * 100) / 100);
@@ -97,10 +101,24 @@ const starter = (handle, name) => ({ handle, name: name || handle, bio: '', avat
   blocks: [{ id: id(5), t: 'link', title: 'My website', url: 'https://example.com', on: true, layout: 'classic' }, { id: id(5), t: 'link', title: 'Latest video', url: 'https://youtube.com', on: true, layout: 'classic' }] });
 // what visitors get: Pro-only extras are dropped for Free pages
 function forVisitors(pg, u) { const pro = planOf(u) === 'pro';
-  return { page: { ...pg, verified: pro, blocks: (pg.blocks || []).map(b => pro ? b : { ...b, from: 0, to: 0, anim: '' }) }, opts: { live: true, pro, branding: pro ? pg.branding !== false : true, home: PUBLIC_URL || 'https://tapto.shipvolta.com' } }; }
+  return { page: { ...pg, verified: pro, blocks: (pg.blocks || []).map(b => { const { code, ...x } = b; return pro ? x : { ...x, from: 0, to: 0, anim: '' }; }) }, opts: { live: true, pro, branding: pro ? pg.branding !== false : true, home: PUBLIC_URL || 'https://tapto.shipvolta.com' } }; }
 const meOut = u => { const pg = pageOf(u); return { email: u.email, name: u.name, handle: u.handle, plan: planOf(u), planUntil: u.planUntil || 0, cancelled: !!u.cancelled,
   stripe: u.stripe ? { mode: u.stripe.mode, ready: !!u.stripe.ready, name: u.stripe.name || '', fee: u.stripe.mode === 'connect' && planOf(u) !== 'pro' ? FEE_FREE : 0 } : null,
   domain: u.domain ? { name: u.domain.name, status: u.domain.status, error: u.domain.error || null, records: u.domain.records || [] } : null, page: pg, subs: (db.subs[u.handle] || []).length, created: u.created }; };
+
+const SECRET = (() => { const f = path.join(DATA_DIR, 'secret'); try { return fs.readFileSync(f, 'utf8'); } catch (_) { const k = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(f, k); return k; } })();
+const unlockTok = (h, b) => crypto.createHmac('sha256', SECRET).update(h + '|' + b.id + '|' + (b.code || '')).digest('base64url').slice(0, 22);
+// the title and picture of a link, for the editor ("fill in from the link"); refuses addresses inside private networks
+const dns = require('dns').promises, net = require('net');
+const privateIp = ip => net.isIPv4(ip) ? /^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip) : /^(::1|::|fc|fd|fe80|::ffff:(10|127|192\.168|169\.254)\.)/i.test(ip);
+async function linkMeta(u) {
+  let x; try { x = new URL(u); } catch (_) { throw new Error('That link does not look right.'); } if (!/^https?:$/.test(x.protocol) || net.isIP(x.hostname) || !x.hostname.includes('.')) throw new Error('That link does not look right.');
+  const ips = await dns.lookup(x.hostname, { all: true }).catch(() => []); if (!ips.length || ips.some(a => privateIp(a.address))) throw new Error('That site could not be reached.');
+  const r = await fetch(x, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; TaptoBot/1.0; +https://tapto.shipvolta.com)', Accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+  if (!r.ok || !/html/.test(r.headers.get('content-type') || '')) throw new Error('That page did not share a title.'); const html = (await r.text()).slice(0, 5e5);
+  const meta = k => { const m = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']*)`, 'i')) || html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${k}["']`, 'i')); return m ? unent(m[1]).trim() : ''; };
+  let img = meta('og:image') || meta('twitter:image'); try { img = img ? new URL(img, r.url).toString() : ''; } catch (_) { img = ''; }
+  return { title: clean(meta('og:title') || unent((html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim(), 120), image: /^https:\/\//.test(img) ? img.slice(0, 600) : '' }; }
 
 // ---------- analytics ----------
 const seen = new Map(); // ip+page+day → counted once per day as a unique visitor (memory only)
@@ -195,6 +213,7 @@ http.createServer(async (req, res) => {
     let mg;
     if ((mg = p.match(/^\/go\/([\w.-]+)\/([\w-]+)$/))) { const pg = db.pages[mg[1]], b = pg && (pg.blocks || []).find(x => x.id === mg[2]), to = b && R.safeUrl(b.url);
       if (!to) { res.writeHead(302, { Location: pg ? '/' + pg.handle : '/' }); return res.end(); }
+      if (b.lock === 'code' && url.searchParams.get('k') !== unlockTok(pg.handle, b)) { res.writeHead(302, { Location: '/' + pg.handle }); return res.end(); }
       if (!isBot(ua) && !limited('c:' + ip + b.id, 20, 6e4)) bump(pg.handle, d => { d.c[b.id] = (d.c[b.id] || 0) + 1; });
       res.writeHead(302, { Location: to, 'Cache-Control': 'no-store', 'Referrer-Policy': 'origin' }); return res.end(); }
     // ----- uploaded pictures -----
@@ -238,6 +257,10 @@ http.createServer(async (req, res) => {
         try { await settle(o); } catch (e) { return send(res, 502, { error: e.message }); } if (o.status !== 'paid') return send(res, 400, { error: 'That payment is not complete yet.' });
         const pg = db.pages[o.h], blk = pg && (pg.blocks || []).find(x => x.id === o.b) || {}; return send(res, 200, { kind: o.kind, amount: o.amount, deliver: o.kind === 'prod' ? { url: blk.deliverUrl || '', note: blk.deliverNote || '' } : null }); }
 
+      if ((m = M('POST', /^\/api\/unlock\/([\w.-]+)\/([\w-]+)$/))) { const pg = db.pages[m[1]], blk = pg && (pg.blocks || []).find(x => x.id === m[2] && x.lock === 'code');
+        if (!blk) return send(res, 404, { error: 'This link is gone.' }); if (limited('unl:' + ip, 15, 6e5)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' });
+        const c = clean(b.code, 40); if (!c || !blk.code || c.toLowerCase() !== blk.code.toLowerCase()) return send(res, 400, { error: 'That code is not right.' });
+        return send(res, 200, { url: `/go/${pg.handle}/${blk.id}?k=${unlockTok(pg.handle, blk)}` }); }
       // ----- accounts -----
       if (M('GET', /^\/api\/handle\/([^/]+)$/)) { const h = decodeURIComponent(m[1]).toLowerCase(); return send(res, 200, { handle: h, ok: handleOk(h) && !db.pages[h], why: !handleOk(h) ? 'Use 3 to 30 letters, numbers, dots, dashes or underscores.' : db.pages[h] ? 'That name is taken.' : '' }); }
       if (M('POST', '/api/register') || M('POST', '/api/login')) {
@@ -304,6 +327,8 @@ http.createServer(async (req, res) => {
       if (M('POST', '/api/stripe/dashboard')) { if (!me.stripe || me.stripe.mode !== 'connect') return send(res, 400, { error: 'Your payments go straight to your own Stripe account. Open dashboard.stripe.com.' });
         try { const l = await stripe('accounts/' + encodeURIComponent(me.stripe.acct) + '/login_links', {}); return send(res, 200, { url: l.url }); } catch (e) { return send(res, 502, { error: e.message }); } }
       if (M('DELETE', '/api/stripe')) { delete me.stripe; save(); return send(res, 200, meOut(me)); }
+      if (M('POST', '/api/meta')) { if (limited('meta:' + me.email, 40, 36e5)) return send(res, 429, { error: 'Too many look-ups. Try again later.' });
+        try { return send(res, 200, await linkMeta(R.safeUrl(clean(b.url, 1000)))); } catch (e) { return send(res, 400, { error: e.name === 'TimeoutError' ? 'That site took too long to answer.' : e.message }); } }
       // ----- AI and import -----
       if (M('POST', '/api/ai')) { if (!MM_KEY) return send(res, 400, { error: 'The AI builder is not switched on yet.' }); if (limited('ai:' + me.email, planOf(me) === 'pro' ? 30 : 5, 864e5)) return send(res, 429, { error: 'You have used the AI builder a lot today. Try again tomorrow.' });
         const pr = clean(b.prompt, 800); if (pr.length < 8) return send(res, 400, { error: 'Tell the AI a little about yourself and what you share.' });

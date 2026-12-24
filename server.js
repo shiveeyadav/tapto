@@ -158,7 +158,8 @@ function parseImport(html, from) {
   const nd = html.match(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/);
   if (nd) try { const pp = JSON.parse(nd[1]).props.pageProps || {}, a = pp.account || {};
     out.name = a.pageTitle || a.username || ''; out.bio = a.description || ''; out.avatar = a.profilePictureUrl || '';
-    for (const l of pp.links || a.links || []) if (l && l.url && /^https?:/.test(l.url)) out.links.push({ title: l.title || '', url: l.url });
+    for (const l of [...(pp.pinnedLinks || []), ...(pp.links || a.links || [])]) { if (!l) continue; const th = /^https:\/\//.test(l.thumbnail || '') ? l.thumbnail : '';
+      if (l.url && /^https?:/.test(l.url) && !out.links.some(x => x.url === l.url)) out.links.push({ title: l.title || '', url: l.url, thumb: th }); else if (!l.url && l.title && /HEADER/i.test(l.type || '')) out.links.push({ head: true, title: l.title }); }
     for (const s of pp.socialLinks || a.socialLinks || []) if (s && s.url) { const k = socialOf(s.url) || (String(s.type || '').toLowerCase() in R.SOCIAL ? String(s.type).toLowerCase() : null); if (k) out.socials.push({ k, v: s.url }); }
   } catch (_) {}
   if (!out.links.length) { const seenU = new Set(), host = new URL(from).hostname;

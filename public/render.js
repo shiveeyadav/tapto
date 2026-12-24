@@ -125,7 +125,7 @@ ${S} .tp-col{max-width:580px;margin:0 auto;padding:44px 18px 30px;display:flex;f
 ${S} .tp-top{display:flex;justify-content:flex-end;gap:8px;position:absolute;top:12px;right:12px;left:12px;z-index:2}
 ${S} .tp-ico{width:38px;height:38px;border-radius:50%;border:0;display:grid;place-items:center;background:${text}1f;color:${text};cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 ${S} .tp-ico svg{width:18px;height:18px}
-${S} .tp-av{width:104px;height:104px;border-radius:50%;margin:0 auto 14px;overflow:hidden;display:grid;place-items:center;font-weight:800;font-size:40px;background:${b};color:${tc};box-shadow:0 0 0 4px ${text}22}
+${S} .tp-av{width:104px;height:104px;border-radius:50%;margin:0 auto 14px;overflow:hidden;display:grid;place-items:center;font-weight:800;font-size:40px;background:${text};color:${lum(text) > .55 ? '#16132b' : '#ffffff'};box-shadow:0 0 0 4px ${text}22}
 ${S} .tp-av img{width:100%;height:100%;object-fit:cover}
 ${S} h1.tp-name{font-size:23px;line-height:1.15;margin:0;text-align:center;font-weight:800;letter-spacing:-.01em;${L.font === 'archivo' ? 'font-stretch:112%;' : ''}}
 ${S} .tp-ver{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:${text};color:${lum(text) > .55 ? '#16132b' : '#fff'};font-size:11px;vertical-align:3px;margin-left:5px}

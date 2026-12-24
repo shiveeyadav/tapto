@@ -1,0 +1,9 @@
+{
+  "name": "tapto",
+  "version": "1.0.0",
+  "description": "Tapto: a link-in-bio page builder like Linktree, with tips, products, email sign-ups, analytics, themes, QR code, custom domains and an AI page builder.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}

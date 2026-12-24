@@ -322,7 +322,7 @@ http.createServer(async (req, res) => {
       if (M('POST', '/api/stripe/connect')) { if (!CONNECT) return send(res, 400, { error: 'Use your own Stripe key below.' });
         try { if (!me.stripe || me.stripe.mode !== 'connect' || !me.stripe.acct) { const a = await stripe('accounts', { type: 'express', email: me.email, 'capabilities[card_payments][requested]': 'true', 'capabilities[transfers][requested]': 'true', 'business_profile[url]': base(req) + '/' + me.handle, 'metadata[user]': me.email }); me.stripe = { mode: 'connect', acct: a.id, ready: false }; save(); }
           const l = await stripe('account_links', { account: me.stripe.acct, refresh_url: base(req) + '/app/earn?stripe=retry', return_url: base(req) + '/app/earn?stripe=back', type: 'account_onboarding' }); return send(res, 200, { url: l.url }); }
-        catch (e) { return send(res, 502, { error: e.message }); } }
+        catch (e) { console.error('Stripe Connect:', e.message); return send(res, 502, { error: 'Connecting with Stripe is not available right now. You can use your own Stripe key instead (below).' }); } }
       if (M('POST', '/api/stripe/check')) { if (!me.stripe || me.stripe.mode !== 'connect') return send(res, 200, meOut(me));
         try { const a = await stripe('accounts/' + encodeURIComponent(me.stripe.acct)); me.stripe.ready = !!a.charges_enabled; me.stripe.name = (a.business_profile && a.business_profile.name) || a.email || ''; save(); } catch (_) {} return send(res, 200, meOut(me)); }
       if (M('POST', '/api/stripe/dashboard')) { if (!me.stripe || me.stripe.mode !== 'connect') return send(res, 400, { error: 'Your payments go straight to your own Stripe account. Open dashboard.stripe.com.' });

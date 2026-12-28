@@ -77,6 +77,32 @@ function cleanBlock(b) {
   if (t === 'book' || t === 'form') o.anim = ['shake', 'pulse', 'glow'].includes(b.anim) ? b.anim : '';
   return o;
 }
+// ---------- Explore: pages whose owners chose to be listed, so new visitors discover creators (and Tapto) ----------
+const EXPLORE_CATS = { creator: 'Creators', music: 'Music', business: 'Small business', food: 'Food and drink', fitness: 'Fitness and health', fashion: 'Fashion and beauty', tech: 'Tech', education: 'Education', art: 'Art and design', travel: 'Travel', other: 'Other' };
+const PLACEHOLDER = /^https:\/\/(example\.com|youtube\.com)\/?$/; // the starter page's sample links do not count
+const listed = pg => pg.explore && !pg.sensitive && pg.on !== false && (pg.blocks || []).filter(b => b.on !== false && ((b.t === 'link' && !PLACEHOLDER.test(b.url || '')) || b.t === 'prod' || b.t === 'embed')).length >= 1;
+function explorePage(req, cat, q) {
+  const all = Object.values(db.pages).filter(listed), views = h => { const st = db.stats[h] || {}; let v = 0; for (const d of Object.values(st)) v += (d && d.v) || 0; return v; };
+  let list = all.filter(pg => (!cat || pg.cat === cat) && (!q || (pg.name + ' ' + pg.handle + ' ' + (pg.bio || '')).toLowerCase().includes(q.toLowerCase())));
+  list = list.map(pg => ({ pg, v: views(pg.handle) })).sort((a, b) => b.v - a.v || b.pg.updated - a.pg.updated).slice(0, 120).map(x => x.pg);
+  const E = R.esc, card = pg => { const L = R.look(pg), bg = L.bg.type === 'grad' ? `linear-gradient(${L.bg.angle || 160}deg,${L.bg.c1},${L.bg.c2 || L.bg.c1})` : L.bg.c1 || '#fff';
+    const lum = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return 0; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; }, bgc = L.bg.c1 || '#ffffff', bt = Math.abs(lum(L.btn.c) - lum(bgc)) < 0.25 ? (L.text || '#1a1446') : (L.btn.c || '#1a1446');
+    return `<a class="xc" href="/${E(pg.handle)}" style="--bg:${E(bg)};--tx:${E(L.text || '#1a1446')};--bt:${E(bt)};--av:${E(lum(bt) > 0.6 ? '#1a1446' : '#ffffff')}"><span class="xa">${pg.avatar ? `<img src="${E(pg.avatar)}" alt="" loading="lazy">` : E((pg.name || pg.handle)[0].toUpperCase())}</span><b>${E(pg.name || pg.handle)}</b><small>@${E(pg.handle)}</small><p>${E(String(pg.bio || '').slice(0, 90))}</p><i></i><i></i></a>`; };
+  const cats = [...new Set(all.map(p => p.cat || 'other'))];
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${cat ? E(EXPLORE_CATS[cat]) + ' on ' : 'Explore '}Tapto: link-in-bio pages</title><meta name="description" content="Discover creators, shops and makers on Tapto, the link-in-bio page builder.">
+<link rel="canonical" href="${base(req)}/explore${cat ? '?c=' + cat : ''}"><link rel="icon" href="/icon.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&display=swap">
+<style>body{margin:0;font-family:'Bricolage Grotesque',system-ui,sans-serif;background:#fdfbf4;color:#1a1446}a{color:inherit}.xt{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;max-width:1180px;margin:0 auto}.xt .lg{font-weight:800;font-size:22px;text-decoration:none}.xt .go{background:#1a1446;color:#fff;text-decoration:none;padding:10px 16px;border-radius:999px;font-weight:700}
+.xh{max-width:1180px;margin:0 auto;padding:20px 22px 6px}.xh h1{font-size:clamp(34px,6vw,64px);margin:0;letter-spacing:-.02em;line-height:1}.xh p{font-size:18px;opacity:.8}.xs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.xs a{padding:8px 14px;border-radius:999px;border:2px solid #1a1446;text-decoration:none;font-weight:700;font-size:14px}.xs a.on{background:#1a1446;color:#fff}
+form{display:flex;gap:8px;max-width:420px}form input{flex:1;padding:11px 14px;border-radius:999px;border:2px solid #1a1446;font:inherit}form button{padding:0 16px;border-radius:999px;border:0;background:#ffd23f;font:inherit;font-weight:800}
+.xg{max-width:1180px;margin:0 auto;padding:18px 22px 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}.xc{background:var(--bg);color:var(--tx);border-radius:22px;padding:22px 16px 18px;text-decoration:none;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;border:2px solid #1a144614;transition:transform .15s}.xc:hover{transform:translateY(-3px)}
+.xa{width:72px;height:72px;border-radius:50%;background:var(--bt);color:var(--av);display:grid;place-items:center;font-size:30px;font-weight:800;overflow:hidden;margin-bottom:6px}.xa img{width:100%;height:100%;object-fit:cover}.xc small{opacity:.7}.xc p{margin:6px 0 8px;font-size:14px;opacity:.85;min-height:2.6em}.xc i{display:block;width:86%;height:26px;border-radius:999px;background:var(--bt);opacity:.85;margin-top:6px}.xc i+i{opacity:.45}
+.xe{max-width:1180px;margin:0 auto;padding:40px 22px;text-align:center}@media (prefers-reduced-motion:reduce){.xc{transition:none}}</style></head><body>
+<header class="xt"><a class="lg" href="/">Tapto</a><a class="go" href="/signup">Make your page, free</a></header>
+<section class="xh"><h1>Explore Tapto</h1><p>Creators, shops and makers with one link for everything they do.</p>
+<form action="/explore"><input name="q" value="${E(q || '')}" placeholder="Search names and bios" aria-label="Search">${cat ? `<input type="hidden" name="c" value="${E(cat)}">` : ''}<button>Search</button></form>
+<nav class="xs"><a href="/explore" class="${cat ? '' : 'on'}">All</a>${Object.entries(EXPLORE_CATS).filter(([k]) => cats.includes(k)).map(([k, l]) => `<a href="/explore?c=${k}" class="${cat === k ? 'on' : ''}">${E(l)}</a>`).join('')}</nav></section>
+${list.length ? `<main class="xg">${list.map(card).join('')}</main>` : `<div class="xe"><h2>${q || cat ? 'Nothing here yet.' : 'Be the first page in Explore.'}</h2><p>Make your Tapto page and switch on "Show my page in Explore".</p><a class="go" style="background:#1a1446;color:#fff;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:700" href="/signup">Make my page</a></div>`}
+<script src="https://saintmichael-apps.shipvolta.com/launcher.js" data-app="tapto" data-position="bottom-left" defer></script></body></html>`; }
 function cleanPage(b, pg) {
   if (b.name != null) pg.name = clean(b.name, 60);
   if (b.bio != null) pg.bio = cleanML(b.bio, 300);
@@ -92,6 +118,7 @@ function cleanPage(b, pg) {
     for (const [x, v] of Object.entries(pg.theme)) if (v === undefined) delete pg.theme[x]; }
   if (b.seo) pg.seo = { title: clean(b.seo.title, 70), desc: clean(b.seo.desc, 160) };
   if (b.sensitive != null) pg.sensitive = !!b.sensitive;
+  if (b.explore != null) pg.explore = !!b.explore; if (b.cat != null) pg.cat = EXPLORE_CATS[b.cat] ? b.cat : 'other';
   if (b.branding != null) pg.branding = !!b.branding;
   if (b.currency && CURRENCIES.includes(String(b.currency).toLowerCase())) pg.currency = String(b.currency).toLowerCase();
   if (b.notifySubs != null) pg.notifySubs = !!b.notifySubs;
@@ -227,7 +254,7 @@ http.createServer(async (req, res) => {
       let m; const M = (method, re) => req.method === method && (typeof re === 'string' ? p === re : (m = p.match(re)));
       const tok = (req.headers.authorization || '').replace(/^Bearer /, ''), s = db.sessions[tok], me = s && db.users[s.user];
 
-      if (M('GET', '/api/info')) return send(res, 200, { payments: !!STRIPE, connect: CONNECT, fee: FEE_FREE, ai: !!MM_KEY, mail: !!RESEND, domains: !!SV_KEY, currency: CURRENCY, currencies: CURRENCIES, pro: PRO_PRICE });
+      if (M('GET', '/api/info')) return send(res, 200, { cats: EXPLORE_CATS, payments: !!STRIPE, connect: CONNECT, fee: FEE_FREE, ai: !!MM_KEY, mail: !!RESEND, domains: !!SV_KEY, currency: CURRENCY, currencies: CURRENCIES, pro: PRO_PRICE });
       // ----- public page actions -----
       if ((m = M('POST', /^\/api\/v\/([\w.-]+)$/))) { const pg = db.pages[m[1]]; if (!pg || isBot(ua)) return send(res, 200, { ok: true });
         const k = ip + '|' + pg.handle + '|' + day(), uniq = !seen.has(k); if (uniq) seen.set(k, 1); if (seen.size > 2e5) seen.clear();
@@ -362,7 +389,8 @@ http.createServer(async (req, res) => {
     }
 
     if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /go/\nSitemap: ${base(req)}/sitemap.xml\n`); }
-    if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${base(req)}/</loc></url>${Object.values(db.pages).filter(pg => !pg.sensitive).slice(0, 45000).map(pg => `<url><loc>${base(req)}/${pg.handle}</loc><lastmod>${day(pg.updated)}</lastmod></url>`).join('')}</urlset>`); }
+    if (p === '/explore' && req.method === 'GET') { const c = url.searchParams.get('c'); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' }); return res.end(explorePage(req, EXPLORE_CATS[c] ? c : '', clean(url.searchParams.get('q'), 60))); }
+    if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml' }); return res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${base(req)}/</loc></url><url><loc>${base(req)}/explore</loc></url>${Object.values(db.pages).filter(pg => !pg.sensitive).slice(0, 45000).map(pg => `<url><loc>${base(req)}/${pg.handle}</loc><lastmod>${day(pg.updated)}</lastmod></url>`).join('')}</urlset>`); }
     // ----- a creator's page -----
     if ((mg = p.match(/^\/@?([\w.-]{3,30})\/?$/)) && !APP_ROUTES.test(p) && (db.pages[mg[1].toLowerCase()] || !path.extname(p))) { const h = mg[1].toLowerCase(), pg = db.pages[h];
       if (!pg) return notFound(res); if (p !== '/' + h) { res.writeHead(301, { Location: '/' + h + url.search }); return res.end(); }

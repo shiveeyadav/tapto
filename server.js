@@ -56,7 +56,7 @@ async function refreshPlan(u) { if (!STRIPE || !u.sub || (u.checkedAt || 0) > Da
   try { const s = await stripe('subscriptions/' + encodeURIComponent(u.sub)); if (['active', 'trialing'].includes(s.status)) u.planUntil = periodEnd(s) + 6 * 36e5; else if (['canceled', 'unpaid', 'incomplete_expired'].includes(s.status)) u.planUntil = 0; save(); } catch (_) {} }
 
 // ---------- page data ----------
-const TYPES = ['link', 'head', 'text', 'image', 'embed', 'sub', 'tip', 'prod', 'book', 'form', 'count', 'div', 'map', 'faq', 'gallery'];
+const TYPES = ['link', 'head', 'text', 'image', 'embed', 'sub', 'tip', 'prod', 'book', 'form', 'count', 'div', 'map', 'faq', 'gallery', 'vcard'];
 const imgOk = u => { u = String(u || ''); return /^\/u\/[\w-]+$/.test(u) || /^https:\/\/[^\s"'<>()]+$/.test(u) ? u.slice(0, 600) : ''; };
 const col = c => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? String(c) : undefined;
 function cleanBlock(b) {
@@ -74,6 +74,7 @@ function cleanBlock(b) {
   if (t === 'tip') o.amounts = (Array.isArray(b.amounts) ? b.amounts : [3, 5, 10]).map(Number).filter(n => n >= 1 && n <= 1000).slice(0, 4).map(n => Math.round(n * 100) / 100);
   if (t === 'prod') { o.img = imgOk(b.img); o.price = Math.min(10000, Math.max(1, Math.round((+b.price || 1) * 100) / 100)); o.deliverUrl = R.safeUrl(clean(b.deliverUrl, 1000)); o.deliverNote = clean(b.deliverNote, 500); o.anim = ['shake', 'pulse', 'glow'].includes(b.anim) ? b.anim : ''; }
   if (t === 'count') o.at = +b.at > 0 ? +b.at : 0;
+  if (t === 'vcard') { for (const k of ['name', 'org', 'role']) o[k] = clean(b[k], 80); o.phone = clean(b.phone, 30).replace(/[^\d+() -]/g, ''); o.email = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(b.email, 120)) ? clean(b.email, 120) : ''; o.site = R.safeUrl(clean(b.site, 300)); if (b.cta) o.cta = clean(b.cta, 30); }
   if (t === 'book' || t === 'form') o.anim = ['shake', 'pulse', 'glow'].includes(b.anim) ? b.anim : '';
   return o;
 }

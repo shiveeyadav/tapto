@@ -45,6 +45,12 @@ async function call(p, method = 'GET', body, tok, h = {}) { const r = await fetc
   r = await call('/api/meta', 'POST', { url: 'http://localhost:4310/' }, T); ok(r.s === 400, 'meta refuses local');
   r = await call('/api/meta', 'POST', { url: 'http://127.0.0.1/' }, T); ok(r.s === 400, 'meta refuses ip');
   r = await call('/api/page', 'PUT', { blocks: pg.blocks }, T);
+  { // contact card: visitors save the creator's number in one tap
+    const cur = (await call('/api/page', 'PUT', {}, T)).j.page || {}; const keep = cur.blocks || [];
+    r = await call('/api/page', 'PUT', { blocks: [...keep, { id: 'vc1', t: 'vcard', title: 'Save my contact', name: 'Sam Rivera', org: 'Sam Cooks', phone: '+44 7700 900123 <b>', email: 'bad', site: 'javascript:alert(1)' }] }, T);
+    const vc = (r.j.page || {}).blocks && r.j.page.blocks.find(b => b.id === 'vc1'); ok(vc && vc.phone === '+44 7700 900123 ' && vc.email === '' && !vc.site, 'contact card cleaned (phone, bad email and unsafe link dropped)');
+    const html = (await call('/' + (r.j.page || {}).handle)).j.text || ''; const m = html.match(/href="data:text\/vcard;charset=utf-8,([^"]+)"/); const card = m ? decodeURIComponent(m[1]) : '';
+    ok(card.includes('FN:Sam Rivera') && card.includes('TEL;TYPE=CELL:+44 7700 900123') && card.includes('ORG:Sam Cooks') && /download="Sam Rivera.vcf"/.test(html), 'page has a Save my contact button with a vCard'); }
   // public page
   r = await call('/sam.cooks'); const html = r.j.text; ok(r.s === 200 && html.includes('Sam &lt;b&gt;Rivera&lt;/b&gt;') && !html.includes('<b>Rivera'), 'escaped name');
   ok(html.includes('Cookbook'), 'free plan: scheduling is Pro, so the link shows');
